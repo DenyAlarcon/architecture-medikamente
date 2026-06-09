@@ -1,0 +1,50 @@
+@startuml
+title Medikamentе - C2 Container: движок классификации данных
+
+top to bottom direction
+
+!includeurl https://raw.githubusercontent.com/RicardoNiepel/C4-PlantUML/master/C4_Container.puml
+
+Person(analyst, "Бизнес-аналитик", "Работает с BI, ML и AI по разрешённым данным")
+Person(dataOwner, "Владелец данных", "Подтверждает правила классификации и доступ")
+
+System_Ext(crm, "CRM / запись", "PII: пациенты, контакты, записи")
+System_Ext(med, "Медкарты и лаборатория", "PHI: заключения, назначения, анализы")
+System_Ext(oneC, "1С и склад", "FIN, HR, TMC")
+System_Ext(files, "Excel / сканы", "Исторические файлы без тегов")
+
+Container_Boundary(classificationSystem, "Слой классификации и аналитического хранилища") {
+  Container(ingestion, "Batch Ingestion", "ETL", "Забирает данные из источников пакетно")
+  Container(schemaRegistry, "Schema Registry", "Metadata", "Хранит версии схем и отслеживает изменения структуры")
+  Container(classifier, "Classification Engine", "Service", "Профилирует поля и назначает теги PII, PHI, FIN, HR, TMC")
+  Container(policy, "Policy Rules", "Rules", "Правила классификации, маскирования и доступа")
+  Container(catalog, "Data Catalog", "Metadata", "Каталог тегов, владельцев данных и lineage")
+
+  ContainerDb(raw, "Raw / quarantine", "Data Lake", "Сырые или неуверенно классифицированные данные")
+  Container(transform, "Masking / Tokenization", "ETL", "Маскирование, токенизация и обезличивание")
+  ContainerDb(curated, "Masked curated", "Data Lake", "Очищенные и обезличенные наборы")
+  ContainerDb(gold, "Gold marts", "ClickHouse", "Витрины для BI, ML и AI")
+  Container(bi, "BI / Jupyter", "BI, Python", "Отчёты и эксперименты только по разрешённым данным")
+}
+
+Rel(crm, ingestion, "Batch / CDC")
+Rel(med, ingestion, "Batch / API")
+Rel(oneC, ingestion, "Batch")
+Rel(files, ingestion, "Импорт файлов")
+
+Rel(ingestion, schemaRegistry, "Проверка схемы")
+Rel(ingestion, classifier, "Новые данные")
+Rel(schemaRegistry, classifier, "Версии схем")
+Rel(policy, classifier, "Правила")
+Rel(classifier, catalog, "Теги и lineage")
+Rel(dataOwner, policy, "Утверждает правила")
+Rel(dataOwner, catalog, "Проверяет владельцев и теги")
+
+Rel(classifier, raw, "Неизвестные или рискованные данные")
+Rel(classifier, transform, "Классифицированные данные")
+Rel(transform, curated, "Обезличенные данные")
+Rel(curated, gold, "Витрины")
+Rel(gold, bi, "Разрешённые поля")
+Rel(analyst, bi, "Строит аналитику")
+
+@enduml

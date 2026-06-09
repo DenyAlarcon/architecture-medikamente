@@ -1,0 +1,71 @@
+@startuml
+title Medikamentе - C4 Container Diagram целевого состояния
+
+top to bottom direction
+
+!includeurl https://raw.githubusercontent.com/RicardoNiepel/C4-PlantUML/master/C4_Container.puml
+
+Person(patient, "Пациент", "Записывается на прием и смотрит только свои данные")
+Person(reception, "Сотрудник ресепшена", "Работает с записью и напоминаниями")
+Person(doctor, "Специалист-медик", "Работает с медкартой и результатами анализов")
+Person(cashier, "Кассир", "Принимает оплату медицинских услуг")
+Person(bookkeeper, "Бухгалтер", "Ведет учет платежей, зарплат и налогов")
+Person(warehouseKeeper, "Сотрудник склада", "Ведет учет ТМЦ")
+Person(analyst, "Бизнес-аналитик", "Строит отчеты, BI, ML и AI")
+
+System_Ext(labApi, "Внешняя лаборатория", "API результатов анализов")
+System_Ext(oneC, "1С + ККМ + склад", "Финансы, кассы, ТМЦ")
+System_Ext(notifyChannels, "Каналы уведомлений", "Mobile, email, SMS, голосовой робот")
+
+Container_Boundary(targetSystem, "Целевая система Medikamentе") {
+  Container(patientPortal, "ЛК пациента", "Web / Mobile", "Запись, подтверждение, просмотр своих данных")
+  Container(staffPortal, "Портал сотрудников", "Web", "Работа с записью, медкартой и оплатой")
+  Container(apiGateway, "API Gateway / BFF", "API", "Единая точка входа, TLS, проверка токенов")
+  Container(coreServices, "Основные сервисы", "Services", "Запись и CRM, медкарты, лаборатория, платежи, уведомления")
+  ContainerDb(operationalData, "Операционные данные", "PostgreSQL", "Раздельные домены PII, PHI, FIN")
+
+  Container_Boundary(privacyLayer, "Privacy by Design слой") {
+    Container(accessControl, "IAM + Policy + согласия", "RBAC / ABAC", "Минимальные права, проверка доступа, согласия и удаление")
+    Container(dataCatalog, "Data Catalog", "Metadata", "Теги PII, PHI, FIN, HR, TMC и Data Lineage")
+    Container(securityControl, "Аудит + DLP + алерты", "Service", "Журнал действий, контроль выгрузок, события безопасности")
+    Container(kms, "KMS / Secrets", "Service", "Ключи шифрования и секреты")
+  }
+
+  Container_Boundary(analyticsLayer, "Аналитический слой") {
+    Container(dataPipeline, "ETL + классификация", "Pipeline", "Загрузка, поиск чувствительных полей и назначение тегов")
+    ContainerDb(dataLake, "Data Lake", "Raw + Masked + Gold", "Сырые, обезличенные и витринные данные")
+    Container(biTools, "BI / Jupyter", "BI, Python", "Отчеты, ML и AI только по разрешенным данным")
+  }
+}
+
+Rel(patient, patientPortal, "Использует")
+Rel(reception, staffPortal, "Запись")
+Rel(doctor, staffPortal, "Медкарта")
+Rel(cashier, staffPortal, "Оплата")
+Rel(bookkeeper, oneC, "Бухучет")
+Rel(warehouseKeeper, oneC, "Учет ТМЦ")
+Rel(analyst, biTools, "Строит аналитику")
+
+Rel(patientPortal, apiGateway, "HTTPS / TLS")
+Rel(staffPortal, apiGateway, "HTTPS / TLS")
+Rel(apiGateway, coreServices, "Запросы PII / PHI / FIN")
+Rel(coreServices, operationalData, "Читает / пишет")
+
+Rel(coreServices, labApi, "Минимизированный PHI API")
+Rel(coreServices, oneC, "Платежи, кассы, ТМЦ")
+Rel(coreServices, notifyChannels, "Уведомления")
+
+Rel(apiGateway, accessControl, "Аутентификация и доступ")
+Rel(coreServices, accessControl, "Проверка согласий")
+Rel(accessControl, dataCatalog, "Теги и политики")
+Rel(coreServices, securityControl, "События доступа")
+Rel(operationalData, kms, "Шифрование at rest")
+Rel(securityControl, dataCatalog, "Контроль тегов и lineage")
+
+Rel(operationalData, dataPipeline, "CDC / batch")
+Rel(oneC, dataPipeline, "Batch")
+Rel(dataPipeline, dataCatalog, "Новые теги")
+Rel(dataPipeline, dataLake, "Маскирование и обезличивание")
+Rel(dataLake, biTools, "Только разрешенные поля")
+
+@enduml
